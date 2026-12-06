@@ -1,0 +1,17 @@
+{
+  "description": "Ask Hermes, the household agent, anything about this home: who is home, what a sensor reads, the state of appliances or the car, what happened earlier today, or to carry out a home-automation action. Use this for every question about the home, the people in it, or its devices instead of guessing, and when the user refers to something in their house by name.",
+  "exec": ["/usr/bin/python3", "/usr/local/bin/muse-hermes-ask.py"],
+  "required": {
+    "question": {
+      "type": "string",
+      "description": "The user's question in their own words, unabridged."
+    }
+  },
+  "optional": {
+    "spoken": {
+      "type": "boolean",
+      "description": "true (default) for an answer short enough to read aloud; false when the user wants detail read on screen."
+    }
+  },
+  "timeout_ms": 180000
+}

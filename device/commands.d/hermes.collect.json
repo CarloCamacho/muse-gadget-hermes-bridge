@@ -1,0 +1,15 @@
+{
+  "description": "Wait for the answer to a hermes.escalate you just started, and return it. Call this immediately after hermes.escalate, in the same turn, so the user hears the acknowledgement and then the answer. If it says Hermes is still working, tell the user that and offer to try again in a moment.",
+  "exec": ["/usr/bin/python3", "/usr/local/bin/muse-hermes-job.py", "collect"],
+  "optional": {
+    "job": {
+      "type": "string",
+      "description": "The job id hermes.escalate returned. Omit to collect the most recent escalation."
+    },
+    "wait_seconds": {
+      "type": "integer",
+      "description": "How long to wait for Hermes, 1-280 seconds. Default 75. Use a smaller value when the user seems impatient."
+    }
+  },
+  "timeout_ms": 300000
+}

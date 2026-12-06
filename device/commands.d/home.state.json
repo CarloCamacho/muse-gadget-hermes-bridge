@@ -1,0 +1,15 @@
+{
+  "description": "Read the live state of the house directly and cheaply: who is home, the kitchen temperature, air conditioning, outside conditions, the garage door, the front lock and the car. No model sits in this path, so it answers immediately. ALWAYS try this first for a factual question — you can answer it yourself in your own words without bothering Hermes. Only escalate what this cannot answer.",
+  "exec": ["/usr/bin/python3", "/usr/local/bin/muse-home-state.py"],
+  "optional": {
+    "groups": {
+      "type": "array",
+      "description": "Any of: presence, climate, outside, openings. Omit for all of them."
+    },
+    "entities": {
+      "type": "array",
+      "description": "Exact Home Assistant entity ids to read instead of a group, e.g. [\"sensor.kitchen_temp_temperature\"]."
+    }
+  },
+  "timeout_ms": 15000
+}

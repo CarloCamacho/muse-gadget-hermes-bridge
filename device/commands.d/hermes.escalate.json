@@ -1,0 +1,17 @@
+{
+  "description": "Hand a question to Hermes, the household agent, when it needs the house's knowledge: who or where people are, sensor and appliance history, why something happened, what was said earlier, anything about the car, or any home-automation action. Returns immediately with a phrase to say out loud, and starts Hermes working in the background. Call hermes.collect straight after, in the same turn, to get the answer. Do not answer from your own knowledge once you have started an escalation.",
+  "exec": ["/usr/bin/python3", "/usr/local/bin/muse-hermes-job.py", "escalate"],
+  "required": {
+    "question": {
+      "type": "string",
+      "description": "The user's question in their own words, unabridged, including any context they gave. Hermes cannot see your conversation, so restate who and what the question is about."
+    }
+  },
+  "optional": {
+    "spoken": {
+      "type": "boolean",
+      "description": "true (default) for an answer short enough to read aloud; false when the user wants detail on screen."
+    }
+  },
+  "timeout_ms": 10000
+}

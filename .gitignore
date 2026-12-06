@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.env
+hass.token
+*.original
+jobs/
+*.log
