@@ -5,7 +5,7 @@ Muse keeps the personality and the fast answers; when a question needs the
 house's memory, Hermes does the thinking. The hand-off is split in two so Muse
 can tell the user it is escalating instead of going quiet for half a minute:
 
-    muse-hermes-job.py escalate   # returns in ~0.5 s: "let me check"
+    muse-hermes-job.py escalate   # returns in ~0.1 s: "let me check"
     muse-hermes-job.py collect    # blocks for the answer
 
 `escalate` starts the Hermes query in a detached worker and returns an
@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -35,6 +36,7 @@ DEFAULT_AGENT = "conversation.extended_openai_conversation"
 ASK_TIMEOUT = 150          # how long the worker may wait for Hermes
 COLLECT_DEFAULT_WAIT = 75  # what collect waits by default
 JOB_MAX_AGE = 900          # drop job files older than this
+_JOB_ID = re.compile(r"[0-9a-f]{12}")
 ACK = "Let me check with Hermes on that."
 
 
@@ -72,6 +74,11 @@ def job_path(job_id: str) -> str:
     return os.path.join(JOB_DIR, job_id + ".json")
 
 
+def valid_job_id(job_id: object) -> bool:
+    """Job ids are our own 12 hex digits; anything else is not a path."""
+    return isinstance(job_id, str) and bool(_JOB_ID.fullmatch(job_id))
+
+
 def write_job(job_id: str, payload: dict) -> None:
     os.makedirs(JOB_DIR, exist_ok=True)
     tmp = job_path(job_id) + ".tmp"
@@ -106,17 +113,27 @@ def prune_jobs() -> None:
 
 
 def newest_pending() -> str | None:
+    """The newest pending job, else the newest job, else None."""
     try:
-        names = sorted((n for n in os.listdir(JOB_DIR) if n.endswith(".json")),
-                       key=lambda n: os.path.getmtime(os.path.join(JOB_DIR, n)),
-                       reverse=True)
+        entries = os.listdir(JOB_DIR)
     except OSError:
         return None
-    for name in names:
+    stamped = []
+    for name in entries:
+        if not name.endswith(".json"):
+            continue
+        try:
+            stamped.append((os.path.getmtime(os.path.join(JOB_DIR, name)), name))
+        except OSError:
+            continue  # pruned under us; look at the rest
+    if not stamped:
+        return None
+    stamped.sort(reverse=True)
+    for _, name in stamped:
         job = read_job(name[:-5])
         if job and job.get("status") == "pending":
             return name[:-5]
-    return names[0][:-5]  # nothing pending: the newest job, finished or not
+    return stamped[0][1][:-5]
 
 
 # --- the worker -------------------------------------------------------------
@@ -157,9 +174,12 @@ def worker(job_id: str) -> None:
                        response_type=response.get("response_type"),
                        finished=time.time())
     except urllib.error.HTTPError as exc:
+        try:
+            detail = exc.read().decode(errors="replace")[:200]
+        except Exception:  # noqa: BLE001 - the detail is optional, the report is not
+            detail = ""
         job.update(status="error", error=f"home assistant HTTP {exc.code}",
-                   detail=exc.read().decode(errors="replace")[:200],
-                   finished=time.time())
+                   detail=detail, finished=time.time())
     except Exception as exc:  # noqa: BLE001 - the report is the point
         job.update(status="error", error=f"{type(exc).__name__}: {exc}"[:300],
                    finished=time.time())
@@ -188,11 +208,18 @@ def cmd_escalate() -> None:
 
     # Detached worker: own session, no inherited pipes, so the command's
     # stdout closes immediately and musegadget returns at once.
-    subprocess.Popen(
-        [sys.executable, os.path.abspath(__file__), "worker", job_id],
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True,
-    )
+    try:
+        subprocess.Popen(
+            [sys.executable, os.path.abspath(__file__), "worker", job_id],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True,
+        )
+    except OSError as exc:
+        write_job(job_id, {"status": "error",
+                           "error": f"worker did not start: {type(exc).__name__}",
+                           "question": question.strip(), "finished": time.time()})
+        emit({"error": "could not start the worker",
+              "say": "I couldn't reach Hermes just now."}, 1)
 
     emit({
         "status": "started",
@@ -210,7 +237,7 @@ def cmd_collect() -> None:
         emit({"error": "wait_seconds must be an integer from 1 to 280"}, 1)
 
     job_id = params.get("job")
-    if job_id is not None and (not isinstance(job_id, str) or not job_id):
+    if job_id is not None and not valid_job_id(job_id):
         emit({"error": "job must be a job id from hermes.escalate"}, 1)
     if job_id is None:
         job_id = newest_pending()
@@ -218,17 +245,23 @@ def cmd_collect() -> None:
             emit({"error": "no escalation is in progress",
                   "say": "I haven't asked Hermes anything yet."})
 
-    deadline = time.monotonic() + wait
     job = read_job(job_id)
+    if job is None:
+        emit({"error": "unknown job", "job": job_id,
+              "say": "That check went missing."})
+
+    deadline = time.monotonic() + wait
     while time.monotonic() < deadline:
         job = read_job(job_id)
         if job and job.get("status") != "pending":
             break
+        # A worker that died (killed, OOM) leaves the job pending forever; stop
+        # waiting once it is older than any answer could legitimately take.
+        if job and time.time() - job.get("created", 0) > ASK_TIMEOUT + 15:
+            job = dict(job, status="error",
+                       error="the worker stopped before answering")
+            break
         time.sleep(0.25)
-
-    if not job:
-        emit({"error": "unknown job", "job": job_id,
-              "say": "That check went missing."})
     if job.get("status") == "pending":
         emit({"status": "still_working", "job": job_id,
               "say": "Hermes is still working on that one.",
