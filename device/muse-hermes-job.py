@@ -113,7 +113,11 @@ def prune_jobs() -> None:
 
 
 def newest_pending() -> str | None:
-    """The newest pending job, else the newest job, else None."""
+    """The newest *running* job, or None.
+
+    Deliberately does not fall back to a finished job: collecting an answer to
+    a question nobody just asked is worse than saying nothing.
+    """
     try:
         entries = os.listdir(JOB_DIR)
     except OSError:
@@ -133,7 +137,7 @@ def newest_pending() -> str | None:
         job = read_job(name[:-5])
         if job and job.get("status") == "pending":
             return name[:-5]
-    return stamped[0][1][:-5]
+    return None
 
 
 # --- the worker -------------------------------------------------------------
@@ -243,7 +247,7 @@ def cmd_collect() -> None:
         job_id = newest_pending()
         if job_id is None:
             emit({"error": "no escalation is in progress",
-                  "say": "I haven't asked Hermes anything yet."})
+                  "say": "I haven't asked Hermes anything just now."})
 
     job = read_job(job_id)
     if job is None:

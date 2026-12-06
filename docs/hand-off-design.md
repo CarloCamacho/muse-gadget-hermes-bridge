@@ -20,9 +20,13 @@ answered.
 ## The method: make the wait part of the conversation
 
 1. **Acknowledge out loud, immediately.** The first tool returns in half a
-   second carrying the sentence to say. The acknowledgement is a *tool result*,
-   not a model decision, so it cannot be skipped for being impolite or for
-   thinking it already knows.
+   second carrying the sentence to say. The acknowledgement arrives as a *tool
+   result* rather than being left to the model to compose, so it cannot be
+   skipped for being impolite or for the model deciding it already knows the
+   answer. What it cannot control is the runtime: whether that text is voiced
+   before the next tool call, or held back for one final utterance, is a model
+   and speech-runtime decision. That is the design's load-bearing assumption and
+   the experiment at the end of this document tests it.
 2. **Do the work somewhere else.** The tool detaches a worker, so the device can
    return to Muse while the answer is being computed.
 3. **Collect, then speak.** The second tool blocks on the worker's result file
@@ -73,11 +77,36 @@ take it.
 | Hermes still working at the collection deadline | "Hermes is still working on that one" + offer to try again |
 | Hermes unreachable, or the agent returns nothing | "I couldn't reach Hermes just now", and Muse answers from its own knowledge, flagged as a guess |
 | No escalation in progress | "I haven't asked Hermes anything yet" |
-| Worker died | "That check went missing" |
+| Worker died, or never started | "I couldn't reach Hermes just now" |
+| Job id unknown, or the job file was pruned | "That check went missing" |
 
 Every one of those is a `say` field in the tool result. A bare error string
 gets read aloud verbatim and sounds like a malfunction; a written line sounds
 like an assistant.
+
+## The experiment that would kill this design
+
+Half a day, almost all of it pairing the SDK; the trials take about 30 minutes.
+The Pi is not the risk here, so any Linux host will do.
+
+Install two stub commands: `escalate` returns the real `say_now` payload
+immediately, and `collect` sleeps 15 seconds and returns a sentinel string. Ask
+ten spoken questions that route to `escalate`, recording the room audio against
+the journal timestamps.
+
+**The design is dead if either happens in three or more of the ten trials:**
+
+- no speech starts within about 3 seconds of the `escalate` invoke, while
+  `collect` is still blocking; or
+- `collect` is not invoked in the same turn.
+
+Add two controls, because both could make a passing result meaningless:
+
+1. A single blocking 15-second tool whose description says "say 'let me check'
+   before calling it". If that speaks first just as reliably, the two-beat split
+   is not what produces the acknowledgement.
+2. A stub that prints `{"say": ...}` and exits 1, to see whether `musegadget`
+   drops stdout on a non-zero exit — the error paths depend on it.
 
 ## Deliberate non-goals
 

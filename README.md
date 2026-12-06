@@ -26,8 +26,12 @@ is not a personality. Bolting them together naively — one blocking tool call �
 gives you a device that goes silent for twenty seconds whenever it is asked
 something real. So the hand-off is **announced rather than hidden**: Muse says
 "let me check with Hermes on that", and only then waits. The acknowledgement
-comes back from the tool in half a second, so it is a property of the
-integration rather than of the model's good manners.
+comes back from the tool in half a second, so the words exist before the model
+is asked to say anything — the phrase is not left to the model's good manners.
+Whether Muse voices it *before* the next tool call, rather than saving it for one
+final utterance, is a runtime behaviour we have not tested. See the experiment in
+`docs/hand-off-design.md`; if it fails, this design collapses back to a single
+blocking call.
 
 ## Three commands, two tiers
 
@@ -77,6 +81,7 @@ sit in one file readable only by the gadget's account.
 | Installation on a Raspberry Pi | **Not tested** — no Pi in the loop |
 | `musegadget` registers the commands with Muse | **Not tested** |
 | Muse calls escalate, then collect, in one turn | **Not tested** — a cloud-model decision we cannot enforce |
+| Muse voices the acknowledgement before the second call | **Not tested** — the design's whole premise; see the falsifying experiment |
 | Muse speaks the acknowledgement before the answer | **Not tested** |
 | Two-way audio, wake word, video | Out of scope entirely |
 
